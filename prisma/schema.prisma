@@ -1,0 +1,1002 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum AuthTokenType {
+  PASSWORD_RESET
+  EMAIL_VERIFICATION
+}
+
+enum RoleName {
+  STUDENT
+  INSTRUCTOR
+  REVIEWER
+  ADMIN
+  SUPER_ADMIN
+  FINANCE_MANAGER
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum InstructorApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum CategoryStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum CourseStatus {
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum CourseRevisionStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  PUBLISHED
+  REJECTED
+  RETRACTED
+  ARCHIVED
+}
+
+enum LessonRevisionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum CourseAssetType {
+  THUMBNAIL
+  PREVIEW_VIDEO
+  ATTACHMENT
+}
+
+enum LessonType {
+  VIDEO
+  ARTICLE
+  QUIZ
+  FILE
+  LIVE_LINK
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  REFUND_REQUESTED
+  REFUNDED
+  CHARGEBACK
+  CANCELLED
+}
+
+enum PaymentStatus {
+  CREATED
+  AWAITING_PAYMENT
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  EXPIRED
+  REFUNDED
+  CHARGEBACK
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  PROCESSING
+  SETTLED
+  FAILED
+}
+
+enum PaymentWebhookEventStatus {
+  RECEIVED
+  PROCESSED
+  FAILED
+  IGNORED
+}
+
+enum ReconciliationStatus {
+  PENDING
+  MATCHED
+  MISMATCHED
+  RESOLVED
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  SUSPENDED
+  ARCHIVED
+}
+
+enum LedgerTransactionType {
+  PAYMENT_CAPTURED
+  INSTRUCTOR_EARNINGS_RESERVED
+  INSTRUCTOR_EARNINGS_RELEASED
+  PAYOUT_INITIATED
+  PAYOUT_SETTLED
+  REFUND_APPROVED
+  REFUND_SETTLED
+  CHARGEBACK_RECORDED
+  ADJUSTMENT_POSTED
+}
+
+enum LedgerLineType {
+  GROSS_SALE
+  PLATFORM_COMMISSION
+  INSTRUCTOR_EARNINGS_HOLD
+  INSTRUCTOR_EARNINGS_RELEASE
+  REFUND
+  CHARGEBACK
+  PAYOUT
+  ADJUSTMENT
+}
+
+enum LedgerAccountType {
+  PLATFORM_CASH
+  PLATFORM_REVENUE
+  INSTRUCTOR_PAYABLE_HOLD
+  INSTRUCTOR_PAYABLE_AVAILABLE
+  PAYMENT_CLEARING
+  REFUND_CLEARING
+  CHARGEBACK_CLEARING
+  PAYOUT_CLEARING
+  ADJUSTMENT
+}
+
+enum LedgerDirection {
+  DEBIT
+  CREDIT
+}
+
+enum PayoutBatchStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+  REVERSED
+}
+
+enum PayoutSettlementMode {
+  MANUAL
+  BATCH
+}
+
+enum PayoutSettlementStatus {
+  QUEUED
+  PROCESSING
+  SETTLED
+  FAILED
+  REVERSED
+}
+
+enum PayoutProofType {
+  PROVIDER_RECEIPT
+  BANK_TRANSFER_REFERENCE
+  WALLET_TRANSFER_CONFIRMATION
+  UPLOADED_DOCUMENT
+  FINANCE_NOTE
+}
+
+enum NotificationType {
+  INFO
+  WARNING
+  SUCCESS
+  ERROR
+}
+
+enum NotificationDeliveryStatus {
+  QUEUED
+  SENT
+  FAILED
+  READ
+}
+
+model User {
+  id                         String                       @id @default(cuid())
+  email                      String                       @unique
+  phoneNumber                String?                      @unique
+  fullName                   String
+  avatarUrl                  String?
+  passwordHash               String?
+  emailVerifiedAt            DateTime?
+  status                     UserStatus                   @default(ACTIVE)
+  createdAt                  DateTime                     @default(now())
+  updatedAt                  DateTime                     @updatedAt
+  roles                      UserRole[]
+  sessions                   Session[]
+  authTokens                 AuthToken[]
+  auditLogs                  AuditLog[]
+  instructorApplications     InstructorApplication[]      @relation("ApplicantUser")
+  reviewedInstructorApps     InstructorApplication[]      @relation("ReviewedInstructorApplications")
+  instructorProfile          InstructorProfile?          @relation("InstructorProfileOwner")
+  approvedInstructorProfiles InstructorProfile[]          @relation("InstructorProfileApprover")
+  reviewedCourseDecisions    CourseReviewDecision[]       @relation("ReviewedCourseDecisions")
+  submittedCourseRevisions   CourseRevision[]             @relation("CourseRevisionSubmittedBy")
+  reviewedCourseRevisions    CourseRevision[]             @relation("CourseRevisionReviewedBy")
+  publishedCourseRevisions   CoursePublication[]           @relation("PublishedCourseRevisions")
+  payoutBatches              PayoutBatch[]                @relation("PayoutBatchInitiator")
+  payoutSettlements          PayoutSettlement[]           @relation("PayoutSettlementInitiator")
+  paymentReconciliations     PaymentReconciliationRecord[] @relation("PaymentReconciliationActor")
+  notifications              Notification[]
+  assignedRoles              UserRole[]                   @relation("UserRoleAssignedBy")
+  orders                     Order[]
+  enrollments                Enrollment[]
+  refundRequests             Refund[]                     @relation("RefundRequestedBy")
+  refundProcessing           Refund[]                     @relation("RefundProcessedBy")
+  courseRevisionStatusChanges CourseRevisionStatusHistory[]
+  courseStatusChanges        CourseStatusHistory[]
+  createdLedgerTransactions  LedgerTransaction[]
+}
+
+model Role {
+  id        String     @id @default(cuid())
+  name      RoleName    @unique
+  userRoles UserRole[]
+}
+
+model UserRole {
+  id             String   @id @default(cuid())
+  userId         String
+  roleId         String
+  assignedByUserId String?
+  assignedAt     DateTime @default(now())
+
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  assignedBy     User?    @relation("UserRoleAssignedBy", fields: [assignedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, roleId])
+  @@index([roleId])
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  userId     String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model AuthToken {
+  id          String         @id @default(cuid())
+  userId      String
+  type        AuthTokenType
+  tokenHash   String         @unique
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  metadataJson Json?
+  createdAt   DateTime       @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type, consumedAt])
+  @@index([type, expiresAt])
+  @@index([consumedAt, expiresAt])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  actionType  String
+  entityType  String
+  entityId    String
+  beforeJson  Json?
+  afterJson   Json?
+  metadataJson Json?
+  createdAt   DateTime @default(now())
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([actorUserId, createdAt])
+}
+
+model InstructorApplication {
+  id                       String                     @id @default(cuid())
+  userId                   String
+  displayName              String
+  bio                      String
+  specialties              String[]
+  identityVerificationStatus VerificationStatus       @default(PENDING)
+  status                   InstructorApplicationStatus @default(PENDING)
+  reviewedByUserId         String?
+  reviewedAt               DateTime?
+  rejectionReason          String?
+  createdAt                DateTime                   @default(now())
+  updatedAt                DateTime                   @updatedAt
+
+  applicant User @relation("ApplicantUser", fields: [userId], references: [id], onDelete: Cascade)
+  reviewer  User? @relation("ReviewedInstructorApplications", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([userId])
+}
+
+model InstructorProfile {
+  id                      String                     @id @default(cuid())
+  userId                  String                     @unique
+  legalName               String
+  brandName               String
+  country                 String?
+  city                    String?
+  paymentDestinationType   String
+  paymentDestinationMasked String?
+  status                  VerificationStatus         @default(PENDING)
+  approvedAt              DateTime?
+  approvedByUserId        String?
+  createdAt               DateTime                   @default(now())
+  updatedAt               DateTime                   @updatedAt
+
+  user         User                        @relation("InstructorProfileOwner", fields: [userId], references: [id], onDelete: Cascade)
+  approvedBy   User?                       @relation("InstructorProfileApprover", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  translations InstructorProfileTranslation[]
+  slugHistory  InstructorProfileSlugHistory[]
+  courses      Course[]
+  balanceSnapshots BalanceSnapshot[]
+  payoutItems  PayoutItem[]
+  payoutSettlements PayoutSettlement[]
+}
+
+model InstructorProfileTranslation {
+  id                    String   @id @default(cuid())
+  instructorProfileId   String
+  locale                String
+  displayName           String
+  slug                  String
+  headline              String
+  bio                   String
+  seoTitle              String
+  seoDescription        String
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  instructorProfile InstructorProfile @relation(fields: [instructorProfileId], references: [id], onDelete: Cascade)
+  slugHistory       InstructorProfileSlugHistory[]
+
+  @@unique([instructorProfileId, locale])
+  @@unique([locale, slug])
+  @@index([locale])
+}
+
+model InstructorProfileSlugHistory {
+  id                           String   @id @default(cuid())
+  instructorProfileId         String
+  instructorProfileTranslationId String
+  previousSlug                 String
+  locale                       String
+  createdAt                    DateTime @default(now())
+
+  instructorProfile InstructorProfile @relation(fields: [instructorProfileId], references: [id], onDelete: Cascade)
+  translation InstructorProfileTranslation @relation(fields: [instructorProfileTranslationId], references: [id], onDelete: Cascade)
+
+  @@index([instructorProfileId])
+  @@index([locale, previousSlug])
+}
+
+model Category {
+  id           String         @id @default(cuid())
+  parentCategoryId String?
+  sortOrder    Int            @default(0)
+  status       CategoryStatus @default(ACTIVE)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  parent       Category?           @relation("CategoryHierarchy", fields: [parentCategoryId], references: [id], onDelete: SetNull)
+  children     Category[]          @relation("CategoryHierarchy")
+  translations CategoryTranslation[]
+  courses      Course[]
+
+  @@index([parentCategoryId])
+  @@index([status, sortOrder])
+}
+
+model CategoryTranslation {
+  id          String   @id @default(cuid())
+  categoryId  String
+  locale      String
+  name        String
+  slug        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, locale])
+  @@unique([locale, slug])
+  @@index([locale])
+}
+
+model Course {
+  id                       String                 @id @default(cuid())
+  instructorProfileId      String
+  categoryId               String
+  status                   CourseStatus           @default(ACTIVE)
+  currentPublishedRevisionId String?              @unique
+  currentDraftRevisionId   String?                @unique
+  currentApprovedRevisionId String?                @unique
+  publishedAt              DateTime?
+  archivedAt               DateTime?
+  createdAt                DateTime               @default(now())
+  updatedAt                DateTime               @updatedAt
+
+  instructorProfile        InstructorProfile      @relation(fields: [instructorProfileId], references: [id], onDelete: Cascade)
+  category                 Category               @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  revisions                CourseRevision[]
+  enrollments              Enrollment[]
+  orderItems               OrderItem[]
+  publications             CoursePublication[]
+  revisionStatusHistory    CourseRevisionStatusHistory[]
+  currentPublishedRevision CourseRevision?        @relation("CoursePublishedRevision", fields: [currentPublishedRevisionId], references: [id], onDelete: SetNull)
+  currentDraftRevision     CourseRevision?        @relation("CourseDraftRevision", fields: [currentDraftRevisionId], references: [id], onDelete: SetNull)
+  currentApprovedRevision  CourseRevision?        @relation("CourseApprovedRevision", fields: [currentApprovedRevisionId], references: [id], onDelete: SetNull)
+  statusHistory            CourseStatusHistory[]
+
+  @@index([status])
+  @@index([instructorProfileId])
+  @@index([categoryId])
+}
+
+model CourseRevision {
+  id                   String               @id @default(cuid())
+  courseId             String
+  revisionNumber       Int
+  status               CourseRevisionStatus @default(DRAFT)
+  copiedFromRevisionId String?
+  submittedByUserId    String?
+  reviewedByUserId     String?
+  changeSummary        String?
+  level                String
+  languageScope        String
+  priceMinor           Int
+  currencyCode         String               @default("IQD")
+  defaultLocale        String
+  submittedAt          DateTime?
+  reviewedAt           DateTime?
+  approvedAt           DateTime?
+  publishedAt          DateTime?
+  archivedAt           DateTime?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  course               Course               @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  copiedFrom           CourseRevision?      @relation("RevisionClone", fields: [copiedFromRevisionId], references: [id], onDelete: SetNull)
+  clonedRevisions      CourseRevision[]     @relation("RevisionClone")
+  submittedBy          User?                @relation("CourseRevisionSubmittedBy", fields: [submittedByUserId], references: [id], onDelete: SetNull)
+  reviewedBy           User?                @relation("CourseRevisionReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  translations         CourseRevisionTranslation[]
+  assets               CourseRevisionAsset[]
+  lessons              LessonRevision[]
+  reviewDecisions      CourseReviewDecision[]
+  statusHistory        CourseRevisionStatusHistory[]
+  publication          CoursePublication?
+  orderItems           OrderItem[]
+  enrollments          Enrollment[]
+  publishedCourse      Course?              @relation("CoursePublishedRevision")
+  draftCourse          Course?              @relation("CourseDraftRevision")
+  approvedCourse       Course?              @relation("CourseApprovedRevision")
+
+  @@unique([courseId, revisionNumber])
+  @@index([status])
+  @@index([courseId])
+  @@index([courseId, status])
+}
+
+model CourseRevisionTranslation {
+  id                  String   @id @default(cuid())
+  courseRevisionId    String
+  locale              String
+  title               String
+  slug                String
+  shortDescription    String
+  longDescription     String
+  seoTitle            String
+  seoDescription      String
+  requirements        String?
+  whatYouWillLearn    String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  courseRevision CourseRevision @relation(fields: [courseRevisionId], references: [id], onDelete: Cascade)
+
+  @@unique([courseRevisionId, locale])
+  @@unique([locale, slug])
+  @@index([locale])
+}
+
+model CourseRevisionAsset {
+  id               String          @id @default(cuid())
+  courseRevisionId  String
+  assetType        CourseAssetType
+  storageKey       String
+  mimeType         String
+  sizeBytes        Int
+  sortOrder        Int             @default(0)
+  createdAt        DateTime        @default(now())
+
+  courseRevision CourseRevision @relation(fields: [courseRevisionId], references: [id], onDelete: Cascade)
+
+  @@index([courseRevisionId])
+}
+
+model LessonRevision {
+  id               String             @id @default(cuid())
+  courseRevisionId String
+  sortOrder        Int
+  lessonType       LessonType
+  status           LessonRevisionStatus @default(DRAFT)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  courseRevision   CourseRevision       @relation(fields: [courseRevisionId], references: [id], onDelete: Cascade)
+  translations     LessonRevisionTranslation[]
+  progressRecords  LessonProgress[]
+
+  @@index([courseRevisionId, sortOrder])
+}
+
+model LessonRevisionTranslation {
+  id               String   @id @default(cuid())
+  lessonRevisionId  String
+  locale           String
+  title            String
+  contentBody      String
+  videoUrl         String?
+  resourceUrl      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  lessonRevision LessonRevision @relation(fields: [lessonRevisionId], references: [id], onDelete: Cascade)
+
+  @@unique([lessonRevisionId, locale])
+  @@index([locale])
+}
+
+model CourseReviewDecision {
+  id                String   @id @default(cuid())
+  courseRevisionId  String
+  reviewerUserId    String?
+  decision          String
+  notes             String?
+  createdAt         DateTime @default(now())
+
+  courseRevision CourseRevision @relation(fields: [courseRevisionId], references: [id], onDelete: Cascade)
+  reviewer       User?          @relation("ReviewedCourseDecisions", fields: [reviewerUserId], references: [id], onDelete: SetNull)
+
+  @@index([courseRevisionId])
+  @@index([reviewerUserId, createdAt])
+}
+
+model CourseRevisionStatusHistory {
+  id               String   @id @default(cuid())
+  courseId         String
+  courseRevisionId String
+  fromStatus       String
+  toStatus         String
+  changedByUserId   String?
+  changeReason     String?
+  createdAt        DateTime @default(now())
+
+  course         Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  courseRevision CourseRevision  @relation(fields: [courseRevisionId], references: [id], onDelete: Cascade)
+  changedBy      User?           @relation(fields: [changedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([courseRevisionId, createdAt])
+  @@index([changedByUserId, createdAt])
+}
+
+model CourseStatusHistory {
+  id             String   @id @default(cuid())
+  courseId       String
+  fromStatus     String
+  toStatus       String
+  changedByUserId String?
+  changeReason   String?
+  createdAt      DateTime @default(now())
+
+  course     Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  changedBy  User?  @relation(fields: [changedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([courseId, createdAt])
+  @@index([changedByUserId, createdAt])
+}
+
+model CoursePublication {
+  id                  String   @id @default(cuid())
+  courseId            String
+  courseRevisionId    String   @unique
+  publishedByUserId   String?
+  publishedAt         DateTime @default(now())
+  publicationReason   String?
+  createdAt           DateTime @default(now())
+
+  course         Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  courseRevision CourseRevision  @relation(fields: [courseRevisionId], references: [id], onDelete: Cascade)
+  publishedBy    User?          @relation("PublishedCourseRevisions", fields: [publishedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([courseId, publishedAt])
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  orderNumber     String      @unique
+  userId          String
+  status          OrderStatus  @default(PENDING)
+  subtotalMinor   Int
+  discountMinor   Int          @default(0)
+  totalMinor      Int
+  currencyCode    String      @default("IQD")
+  createdAt       DateTime    @default(now())
+  paidAt          DateTime?
+
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items           OrderItem[]
+  payments        Payment[]
+  refunds         Refund[]
+  webhookEvents   PaymentWebhookEvent[]
+  reconciliations PaymentReconciliationRecord[]
+  enrollments     Enrollment[]
+  ledgerTransactions LedgerTransaction[]
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model OrderItem {
+  id                   String   @id @default(cuid())
+  orderId             String
+  courseId            String
+  courseRevisionId    String
+  quantity            Int      @default(1)
+  unitPriceMinor      Int
+  platformCommissionMinor Int
+  instructorShareMinor Int
+
+  order           Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  course          Course         @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  courseRevision  CourseRevision  @relation(fields: [courseRevisionId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([courseId])
+  @@index([courseRevisionId])
+}
+
+model Payment {
+  id              String       @id @default(cuid())
+  orderId         String
+  providerCode    String
+  providerReference String
+  status          PaymentStatus @default(CREATED)
+  amountMinor     Int
+  currencyCode    String       @default("IQD")
+  verifiedAt      DateTime?
+  rawPayloadJson  Json?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  order           Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  webhookEvents   PaymentWebhookEvent[]
+  reconciliations PaymentReconciliationRecord[]
+  refunds         Refund[]
+  ledgerTransactions LedgerTransaction[]
+
+  @@unique([providerCode, providerReference])
+  @@index([status, createdAt])
+  @@index([orderId])
+}
+
+model PaymentWebhookEvent {
+  id               String                   @id @default(cuid())
+  providerCode     String
+  providerReference String
+  eventType        String
+  status           PaymentWebhookEventStatus @default(RECEIVED)
+  receivedAt       DateTime                 @default(now())
+  processedAt      DateTime?
+  payloadJson      Json?
+  orderId          String?
+  paymentId        String?
+
+  order   Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@unique([providerCode, providerReference, eventType])
+  @@index([providerCode, providerReference])
+  @@index([status, receivedAt])
+}
+
+model PaymentReconciliationRecord {
+  id                  String              @id @default(cuid())
+  paymentId           String
+  orderId             String?
+  providerCode        String
+  providerReference   String
+  reconciliationStatus ReconciliationStatus @default(PENDING)
+  reconciledByUserId  String?
+  reconciledAt        DateTime?
+  notes               String?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  payment    Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  order      Order?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  reconciledBy User? @relation("PaymentReconciliationActor", fields: [reconciledByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([paymentId])
+  @@index([providerCode, providerReference])
+  @@index([reconciliationStatus])
+}
+
+model Refund {
+  id                String       @id @default(cuid())
+  orderId           String
+  paymentId         String
+  requestedByUserId String
+  processedByUserId String?
+  status            RefundStatus  @default(REQUESTED)
+  amountMinor       Int
+  reason            String
+  processedAt       DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  payment     Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  requestedBy User    @relation("RefundRequestedBy", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  processedBy User?   @relation("RefundProcessedBy", fields: [processedByUserId], references: [id], onDelete: SetNull)
+  ledgerTransactions LedgerTransaction[]
+
+  @@index([orderId])
+  @@index([status, createdAt])
+}
+
+model Enrollment {
+  id                String            @id @default(cuid())
+  userId            String
+  courseId          String
+  courseRevisionId  String
+  orderId           String?
+  status            EnrollmentStatus  @default(ACTIVE)
+  enrolledAt        DateTime          @default(now())
+  completedAt       DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course        Course        @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  courseRevision CourseRevision @relation(fields: [courseRevisionId], references: [id], onDelete: Restrict)
+  order         Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  lessonProgress LessonProgress[]
+  certificates   Certificate[]
+
+  @@unique([userId, courseId])
+  @@index([courseRevisionId])
+  @@index([status])
+}
+
+model LessonProgress {
+  id                String   @id @default(cuid())
+  enrollmentId      String
+  lessonRevisionId  String
+  progressPercent   Int      @default(0)
+  completedAt       DateTime?
+  lastAccessedAt    DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  enrollment    Enrollment   @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  lessonRevision LessonRevision @relation(fields: [lessonRevisionId], references: [id], onDelete: Cascade)
+
+  @@unique([enrollmentId, lessonRevisionId])
+  @@index([lessonRevisionId])
+}
+
+model Certificate {
+  id               String   @id @default(cuid())
+  enrollmentId    String   @unique
+  certificateNumber String   @unique
+  issuedAt        DateTime @default(now())
+  revokedAt       DateTime?
+
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+}
+
+model LedgerTransaction {
+  id               String               @id @default(cuid())
+  transactionType  LedgerTransactionType
+  sourceType       String
+  sourceId         String
+  instructorProfileId String?
+  orderId          String?
+  paymentId        String?
+  refundId         String?
+  payoutBatchId    String?
+  payoutSettlementId String?
+  currencyCode     String               @default("IQD")
+  memo             String?
+  createdByUserId  String?
+  createdAt        DateTime             @default(now())
+
+  createdBy     User?      @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+  order         Order?     @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  payment       Payment?   @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  refund        Refund?    @relation(fields: [refundId], references: [id], onDelete: SetNull)
+  payoutBatch   PayoutBatch? @relation(fields: [payoutBatchId], references: [id], onDelete: SetNull)
+  payoutSettlement PayoutSettlement? @relation(fields: [payoutSettlementId], references: [id], onDelete: SetNull)
+  lines         LedgerLine[]
+
+  @@index([sourceType, sourceId])
+  @@index([createdAt])
+  @@index([transactionType])
+}
+
+model LedgerLine {
+  id                 String            @id @default(cuid())
+  ledgerTransactionId String
+  entryType          LedgerLineType
+  accountType        LedgerAccountType
+  accountId          String?
+  direction          LedgerDirection
+  amountMinor        Int
+  createdAt          DateTime          @default(now())
+
+  ledgerTransaction LedgerTransaction @relation(fields: [ledgerTransactionId], references: [id], onDelete: Cascade)
+
+  @@index([accountType, accountId])
+  @@index([ledgerTransactionId])
+}
+
+model PayoutBatch {
+  id                String           @id @default(cuid())
+  batchNumber       String           @unique
+  status            PayoutBatchStatus @default(QUEUED)
+  initiatedByUserId String?
+  startedAt         DateTime?
+  completedAt       DateTime?
+  currencyCode      String           @default("IQD")
+  totalAmountMinor  Int              @default(0)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  initiatedBy   User?            @relation("PayoutBatchInitiator", fields: [initiatedByUserId], references: [id], onDelete: SetNull)
+  settlements   PayoutSettlement[]
+  items         PayoutItem[]
+  ledgerTransactions LedgerTransaction[]
+
+  @@index([status, createdAt])
+}
+
+model PayoutSettlement {
+  id               String                @id @default(cuid())
+  payoutBatchId    String?
+  instructorProfileId String?
+  settlementMode   PayoutSettlementMode
+  status           PayoutSettlementStatus @default(QUEUED)
+  providerCode     String?
+  providerReference String?
+  initiatedByUserId String?
+  settledAt        DateTime?
+  amountMinor      Int                   @default(0)
+  currencyCode     String                @default("IQD")
+  notes            String?
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  batch         PayoutBatch?     @relation(fields: [payoutBatchId], references: [id], onDelete: SetNull)
+  instructorProfile InstructorProfile? @relation(fields: [instructorProfileId], references: [id], onDelete: SetNull)
+  initiatedBy   User?            @relation("PayoutSettlementInitiator", fields: [initiatedByUserId], references: [id], onDelete: SetNull)
+  proof        PayoutTransferProof[]
+  items        PayoutItem[]
+  ledgerTransactions LedgerTransaction[]
+
+  @@index([status, settledAt])
+  @@index([providerCode, providerReference])
+}
+
+model PayoutTransferProof {
+  id                String          @id @default(cuid())
+  payoutSettlementId String
+  proofType         PayoutProofType
+  proofReference    String?
+  proofUrl          String?
+  createdAt         DateTime        @default(now())
+
+  payoutSettlement PayoutSettlement @relation(fields: [payoutSettlementId], references: [id], onDelete: Cascade)
+
+  @@index([payoutSettlementId])
+}
+
+model PayoutItem {
+  id                String   @id @default(cuid())
+  payoutBatchId     String
+  payoutSettlementId String?
+  instructorProfileId String
+  amountMinor       Int
+  status            String   @default("QUEUED")
+  paidAt            DateTime?
+  failureReason     String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  payoutBatch      PayoutBatch      @relation(fields: [payoutBatchId], references: [id], onDelete: Cascade)
+  payoutSettlement PayoutSettlement? @relation(fields: [payoutSettlementId], references: [id], onDelete: SetNull)
+  instructorProfile InstructorProfile @relation(fields: [instructorProfileId], references: [id], onDelete: Cascade)
+
+  @@index([payoutBatchId])
+  @@index([instructorProfileId])
+  @@index([status])
+}
+
+model BalanceSnapshot {
+  id                String   @id @default(cuid())
+  instructorProfileId String
+  availableMinor    Int      @default(0)
+  heldMinor         Int      @default(0)
+  reservedMinor     Int      @default(0)
+  negativeMinor     Int      @default(0)
+  capturedAt        DateTime @default(now())
+  createdAt         DateTime @default(now())
+
+  instructorProfile InstructorProfile @relation(fields: [instructorProfileId], references: [id], onDelete: Cascade)
+
+  @@index([instructorProfileId, capturedAt])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  body      String
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries NotificationDelivery[]
+}
+
+model NotificationDelivery {
+  id            String                   @id @default(cuid())
+  notificationId String
+  channel       String
+  status        NotificationDeliveryStatus @default(QUEUED)
+  attemptCount  Int                      @default(0)
+  lastAttemptAt DateTime?
+  createdAt     DateTime                 @default(now())
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@index([notificationId])
+  @@index([status])
+}
